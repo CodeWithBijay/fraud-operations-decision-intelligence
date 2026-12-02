@@ -815,12 +815,74 @@ def scored_day(d):
 
 
 def carry_over(prev_day, policy, capacity):
-    """View only: yesterday's alerts ranked beyond capacity that have no recorded decision."""
+    """View only: yesterday's alerts ranked beyond capacity that were not closed or deferred."""
     q = rank_queue(scored_day(prev_day), policy, prev_day)
     left = q[q["rank"] > capacity]
-    handled = set(latest_status(prev_day)["transaction_id"].astype(int))
+    st_prev = latest_status(prev_day)
+    handled = set(st_prev.loc[st_prev["last_action"].isin(CLOSING_ACTIONS), "transaction_id"].astype(int))
     left = left[~left["transaction_id"].astype(int).isin(handled)]
     return len(left), float(left["transaction_amt"].sum())
+
+
+CLOSING_ACTIONS = ["CONFIRM_FRAUD", "CLEAR_LEGITIMATE", "DEFER"]  # an alert with one of these as latest action is done
+SECOND_REVIEW_EXPOSURE = 250.0  # final decisions on alerts with expected loss at least this need two analysts
+
+
+def assignments():
+    """Latest assignee per alert (from 'Assigned for review' decisions)."""
+    return query_live(
+        """
+        SELECT DISTINCT ON (transaction_id) transaction_id, analyst_name AS assignee
+        FROM ops_decision_log WHERE action = 'ASSIGN_REVIEW'
+        ORDER BY transaction_id, decided_at DESC
+        """
+    )
+
+
+def record_many(rows, day, policy, capacity, action, analysts, notes):
+    """Save one decision per row in a single transaction (bulk defer or auto-assign)."""
+    with get_engine().begin() as conn:
+        for (_, r), who, note in zip(rows.iterrows(), analysts, notes):
+            conn.execute(
+                text("""
+                    INSERT INTO ops_decision_log
+                        (transaction_id, sim_day, policy_code, queue_rank, capacity, action, analyst_name, note)
+                    VALUES (:tid, :day, :policy, :rank, :cap, :action, :analyst, :note)
+                """),
+                {"tid": int(r["transaction_id"]), "day": int(day), "policy": policy, "rank": int(r["rank"]),
+                 "cap": int(capacity), "action": action, "analyst": who, "note": note})
+
+
+def connected_alerts(customer_id, dt):
+    """This customer's alerts in the 30 days up to and including this one, with account and device."""
+    return query(
+        """
+        SELECT a.transaction_id, a.sim_day, a.transaction_dt, a.transaction_amt::float8 AS transaction_amt,
+               a.reasons, a.device_id, f.account_id
+        FROM alert_queue a JOIN transaction_features f USING (transaction_id)
+        WHERE a.customer_id = :c AND a.transaction_dt BETWEEN :dt - 2592000 AND :dt
+        ORDER BY a.transaction_dt
+        """,
+        {"c": customer_id, "dt": int(dt)},
+    )
+
+
+def second_review(tid, exposure):
+    """Two-person rule for high expected loss: None, or a status sentence."""
+    if exposure is None or exposure < SECOND_REVIEW_EXPOSURE:
+        return None
+    log = decision_history(tid)
+    final = log[log["action"].isin(DISPOSITIONS)]
+    if final.empty:
+        return ("needed", f"Expected loss is at least ${SECOND_REVIEW_EXPOSURE:,.0f}, so a final decision needs two "
+                          "different analysts.")
+    first = final.iloc[-1]
+    agree = final[(final["action"] == first["action"]) & (final["analyst_name"] != first["analyst_name"])]
+    if len(agree):
+        return ("done", f"Second review complete: {ACTIONS[first['action']].lower()} by "
+                        f"{first['analyst_name']} and {agree.iloc[0]['analyst_name']}.")
+    return ("waiting", f"Awaiting second review: {first['analyst_name']} recorded "
+                       f"'{ACTIONS[first['action']]}'. A different analyst must record the same decision.")
 
 
 def closed_alerts():
@@ -1110,6 +1172,68 @@ if page == "Alert queue":
             st.info(f"**Capacity trade-off.** {line}"
                     + (f" In the final test, real fraud dollars caught by capacity: {tested}." if tested else ""))
 
+    if fm:
+        st.subheader("Today's queue at a glance")
+        g1, g2 = st.columns(2, gap="large")
+        pts = queue.assign(Group=np.where(queue["rank"] <= capacity, "Reviewed today", "Not reviewed"),
+                           risk=queue["fraud_prob"], amount=queue["transaction_amt"].clip(lower=1))
+        with g1:
+            st.markdown("**Risk and amount: why the queue is in this order**")
+            lo, hi = float(pts["amount"].min()), float(pts["amount"].max())
+            top_p = float(min(1.0, pts["risk"].max() * 1.1))
+            grid = np.geomspace(lo, hi, 60)
+            levels = [lv for lv in (25, 100, 400) if lv / hi <= top_p]
+            iso = pd.DataFrame([{"amount": a, "risk": lv / a, "level": f"${lv}"}
+                                for lv in levels for a in grid if lv / a <= top_p])
+            base = alt.Chart(pts).encode(
+                x=alt.X("amount:Q", title="Amount ($, log scale)", scale=alt.Scale(type="log"),
+                        axis=alt.Axis(format="$,.0f", grid=False)),
+                y=alt.Y("risk:Q", title="Fraud probability", axis=alt.Axis(format="%"),
+                        scale=alt.Scale(domain=[0, top_p])))
+            dots = base.mark_circle(size=70, opacity=.85).encode(
+                color=alt.Color("Group:N", scale=alt.Scale(domain=["Reviewed today", "Not reviewed"],
+                                                           range=[CHART["accent"], CHART["red"]]),
+                                legend=alt.Legend(orient="bottom", title=None)),
+                tooltip=[alt.Tooltip("rank:Q", title="Rank"), alt.Tooltip("transaction_id:Q", title="Txn", format="d"),
+                         alt.Tooltip("transaction_amt:Q", title="Amount", format="$,.2f"),
+                         alt.Tooltip("fraud_prob:Q", title="Risk", format=".1%"),
+                         alt.Tooltip("exposure:Q", title="Expected loss", format="$,.2f")])
+            layers = [dots]
+            if not iso.empty:
+                curves = alt.Chart(iso).mark_line(strokeDash=[4, 4], strokeWidth=1, color=CHART["ink"], opacity=.45) \
+                    .encode(x="amount:Q", y="risk:Q", detail="level:N")
+                ends = iso.groupby("level", as_index=False).first()
+                labels = alt.Chart(ends).mark_text(align="left", dx=4, dy=-6, fontSize=11, color=CHART["ink"],
+                                                   opacity=.7).encode(x="amount:Q", y="risk:Q", text="level:N")
+                layers = [curves, labels, dots]
+            st.altair_chart(alt.layer(*layers).properties(height=320), width="stretch")
+            st.caption("Each dot is one of today's alerts. Dashed lines join points with the same expected loss "
+                       "(probability × amount): $25, $100 and $400. A large payment with moderate risk can rank above a small payment "
+                       "with high risk because more money is at stake.")
+        with g2:
+            st.markdown("**What each extra review adds**")
+            exp_sorted = queue["exposure"].sort_values(ascending=False).to_numpy()
+            cum = pd.DataFrame({"reviews": np.arange(1, len(exp_sorted) + 1),
+                                "covered": exp_sorted.cumsum() / max(exp_sorted.sum(), 1e-9)})
+            at_cap = cum.iloc[min(capacity, len(cum)) - 1]
+            line = alt.Chart(cum).mark_line(color=CHART["accent"], strokeWidth=2.5).encode(
+                x=alt.X("reviews:Q", title="Alerts reviewed today"),
+                y=alt.Y("covered:Q", title="Est. fraud $ covered", axis=alt.Axis(format="%"),
+                        scale=alt.Scale(domain=[0, 1])),
+                tooltip=[alt.Tooltip("reviews:Q", title="Reviews"), alt.Tooltip("covered:Q", title="Covered", format=".0%")])
+            rule = alt.Chart(pd.DataFrame({"x": [min(capacity, len(cum))]})).mark_rule(
+                color=CHART["ink"], strokeWidth=1.5).encode(x="x:Q")
+            dot = alt.Chart(pd.DataFrame([at_cap])).mark_point(filled=True, size=90, color=CHART["ink"]).encode(
+                x="reviews:Q", y="covered:Q")
+            note = alt.Chart(pd.DataFrame([{**at_cap.to_dict(),
+                                            "t": f"Capacity {capacity}: {at_cap['covered']:.0%}"}])).mark_text(
+                align="left", dx=8, dy=14, fontSize=12, fontWeight=600, color=CHART["ink"]).encode(
+                x="reviews:Q", y="covered:Q", text="t:N")
+            st.altair_chart((line + rule + dot + note).properties(height=320), width="stretch")
+            st.caption("Alerts sorted by expected loss. The curve flattens: after the first reviews, each extra "
+                       "review adds less. This is the model's own estimate for today's alerts; the tested result "
+                       "is lower (Fraud model page).")
+
     day_list = days["sim_day"].tolist()
     prev_day = day_list[day_list.index(day) - 1] if day_list.index(day) > 0 else None
     carry_n, carry_amt = carry_over(prev_day, policy, capacity) if prev_day is not None else (0, 0.0)
@@ -1117,7 +1241,7 @@ if page == "Alert queue":
         st.markdown(
             f'<div class="carry"><b>Carried over from Day {prev_day}:</b> '
             + (f'{carry_n} alerts (&#36;{carry_amt:,.0f}) ranked beyond yesterday\'s capacity of {capacity} '
-               f'have no recorded decision. They are shown here for awareness and are not part of today\'s ranking.'
+               f'were not closed or deferred. They are shown here for awareness and are not part of today\'s ranking.'
                if carry_n else f'no backlog. Every alert inside or beyond capacity on Day {prev_day} was '
                                f'handled or fits the capacity of {capacity}.')
             + '</div>', unsafe_allow_html=True)
@@ -1148,7 +1272,7 @@ if page == "Alert queue":
         lines.append(row("Tested result", f"about {tested_capture(50):.0%} of fraud dollars at 50 reviews a day "
                                           "(final test, 53 days)"))
     if prev_day is not None:
-        lines.append(row("Carried over", f"{carry_n} alerts (${carry_amt:,.0f}) from Day {prev_day} with no decision"))
+        lines.append(row("Carried over", f"{carry_n} alerts (${carry_amt:,.0f}) from Day {prev_day} not closed or deferred"))
     lines += ["", "DECISIONS RECORDED FOR THIS DAY"]
     lines += [f"  {k}: {v}" for k, v in decided.items()] or ["  None yet."]
     lines += ["", "TOP 10 ALERTS TO REVIEW",
@@ -1163,7 +1287,8 @@ if page == "Alert queue":
 
     st.subheader("Review these first")
     st.caption("The highest-priority open alerts under the selected policy. Open one to see why it was raised and decide.")
-    for _, r in selected[selected["status"] == "Open"].head(5).iterrows():
+    owners = assignments().set_index("transaction_id")["assignee"].to_dict()
+    for _, r in selected[selected["status"].isin(["Open", ACTIONS["ASSIGN_REVIEW"]])].head(5).iterrows():
         tid = int(r["transaction_id"])
         with st.container(border=True):
             q1, q2, q3, q4 = st.columns([1.3, 1.2, 2.6, 0.9], vertical_alignment="center")
@@ -1174,12 +1299,87 @@ if page == "Alert queue":
                     if fm else "")
             q2.markdown(f'<div class="first-row"><b>&#36;{r["transaction_amt"]:,.2f}</b>{risk}</div>',
                         unsafe_allow_html=True)
-            q3.markdown(f'<div class="first-row"><span class="muted">{html.escape(str(r["reasons"]))}</span></div>',
+            who = owners.get(tid)
+            q3.markdown(f'<div class="first-row"><span class="muted">{html.escape(str(r["reasons"]))}</span>'
+                        + (f'<br><span class="muted">Assigned to </span><b>{html.escape(who)}</b>' if who else "")
+                        + '</div>',
                         unsafe_allow_html=True)
             q4.button("Open", key=f"open_{tid}", on_click=go_to_detail, args=(tid,), type="primary", width="stretch")
 
-    tab_queue, tab_compare, tab_volume, tab_trends, tab_team = st.tabs(
-        ["Queue", "Compare policies", "Alert volume", "Trends and rules", "Team performance"])
+    tab_queue, tab_triage, tab_compare, tab_volume, tab_trends, tab_team = st.tabs(
+        ["Queue", "Triage and assignment", "Compare policies", "Alert volume", "Trends and rules", "Team performance"])
+
+    with tab_triage:
+        st_day = latest_status(day)
+        handled_ids = set(st_day.loc[st_day["last_action"].isin(CLOSING_ACTIONS), "transaction_id"].astype(int))
+        open_q = queue[~queue["transaction_id"].astype(int).isin(handled_ids)].copy()
+        open_q["due"] = (open_q["transaction_dt"] + 86400).map(sim_time)
+        st.subheader("Suggested to defer")
+        if fm:
+            limit = st.number_input("Suggest deferring alerts beyond capacity with an expected loss below ($)",
+                                    0.0, 500.0, 10.0, 5.0)
+            sugg = open_q[(open_q["rank"] > capacity) & (open_q["exposure"] < limit)].copy()
+            sugg["reason"] = [f"Beyond capacity (rank #{int(r['rank'])} of {len(queue)}); expected loss "
+                              f"${r['exposure']:,.2f} is below ${limit:,.0f}; rules: {r['reasons']}"
+                              for _, r in sugg.iterrows()]
+            st.caption("A suggestion, not an action. Each row states why. Nothing is closed until the Lead "
+                       "confirms; deferred alerts stay in the decision log and can be reopened.")
+            if sugg.empty:
+                st.info("No open alerts meet this rule today.")
+            else:
+                st.dataframe(sugg[["rank", "transaction_id", "transaction_amt", "fraud_prob", "exposure", "reason"]],
+                             hide_index=True, width="stretch", column_config={
+                                 "rank": "Rank", "transaction_id": st.column_config.NumberColumn("Txn", format="%d"),
+                                 "transaction_amt": st.column_config.NumberColumn("Amount", format="$%.2f"),
+                                 "fraud_prob": st.column_config.NumberColumn("Risk", format="percent"),
+                                 "exposure": st.column_config.NumberColumn("Expected loss", format="$%.2f"),
+                                 "reason": st.column_config.TextColumn("Why it is suggested", width="large")})
+                if ROLE == "lead":
+                    if st.button(f"Defer these {len(sugg)} alerts", key="bulk_defer"):
+                        record_many(sugg, day, policy, capacity, "DEFER", [st.session_state["auth_user"]] * len(sugg),
+                                    ["Triage suggestion accepted: " + r for r in sugg["reason"]])
+                        st.toast(f"Deferred {len(sugg)} alerts. The reasons are saved in the decision log.")
+                        st.rerun()
+                else:
+                    st.caption("The Fraud Ops Lead confirms deferrals.")
+        else:
+            st.info("Triage suggestions need the fraud model.")
+
+        st.subheader("Assignment and deadlines")
+        team = sorted(u for u, a in app_users().items() if a.get("role") == "analyst") or [st.session_state["auth_user"]]
+        assigned = assignments()
+        inside = open_q[open_q["rank"] <= capacity].merge(assigned, on="transaction_id", how="left")
+        unassigned = inside[inside["assignee"].isna()]
+        a1, a2 = st.columns([3, 1.2], vertical_alignment="bottom")
+        a1.caption(f"Open alerts inside today's capacity: {len(inside)}, of which {len(unassigned)} are unassigned. "
+                   f"Each alert is due 24 hours after the transaction. Analysts: {', '.join(team)}.")
+        if ROLE == "lead" and len(unassigned):
+            if a2.button(f"Auto-assign {len(unassigned)} alerts", key="auto_assign", width="stretch"):
+                load = inside["assignee"].value_counts().reindex(team, fill_value=0).to_dict()
+                who = []
+                for _ in range(len(unassigned)):  # next alert goes to the analyst with the fewest open alerts
+                    pick = min(team, key=lambda u: load[u])
+                    who.append(pick); load[pick] += 1
+                record_many(unassigned.sort_values("rank"), day, policy, capacity, "ASSIGN_REVIEW", who,
+                            ["Auto-assigned by queue rank to the analyst with the fewest open alerts"] * len(who))
+                st.toast(f"Assigned {len(who)} alerts.")
+                st.rerun()
+        if len(inside):
+            work = inside.assign(assignee=inside["assignee"].fillna("Unassigned"))
+            w1, w2 = st.columns([1, 2.2])
+            w1.dataframe(work.groupby("assignee").agg(open_alerts=("transaction_id", "size"),
+                                                      expected_loss=("exposure" if fm else "transaction_amt", "sum"))
+                         .reset_index(), hide_index=True, width="stretch", column_config={
+                             "assignee": "Analyst", "open_alerts": "Open alerts",
+                             "expected_loss": st.column_config.NumberColumn(
+                                 "Expected loss" if fm else "Amount", format="$%.0f")})
+            w2.dataframe(work.sort_values("transaction_dt")[["rank", "transaction_id", "assignee", "due",
+                                                              "transaction_amt"]].head(50),
+                         hide_index=True, width="stretch", column_config={
+                             "rank": "Rank", "transaction_id": st.column_config.NumberColumn("Txn", format="%d"),
+                             "assignee": "Assigned to", "due": "Due by (24 h)",
+                             "transaction_amt": st.column_config.NumberColumn("Amount", format="$%.2f")})
+            st.caption("Sorted by deadline: alerts from earlier in the day are due first.")
 
     with tab_queue:
         f1, f2, f3, f4 = st.columns([1, 2, 1, 1])
@@ -1405,8 +1605,82 @@ elif page == "Alert investigation":
         f'<span>{html.escape(sim_time(row["transaction_dt"]))}</span></div>',
         unsafe_allow_html=True)
 
-    tab_why, tab_model, tab_whatif, tab_decide = st.tabs(
-        ["Rules and history", "Model explanation", "What-if analysis", "Record decision"])
+    conn_df = connected_alerts(row["customer_id"], row["transaction_dt"])
+    others = conn_df[conn_df["transaction_id"] != choice]
+    owner = assignments()
+    owner = owner.loc[owner["transaction_id"] == choice, "assignee"]
+    rules_fired = [RULE_NAMES[k[:2]] for k in RULE_FLAGS.values() if bool(row[k])]
+    hist_txt = ("This is the customer's first transaction (no history)." if bool(row["cold_start_flag"]) else
+                f"The customer had {int(row['prior_txn_count'])} earlier transactions, averaging "
+                f"${row['customer_avg_amt_30d']:,.2f} over the prior 30 days" +
+                (f"; this amount is {row['customer_amount_zscore']:.1f} standard deviations from that."
+                 if pd.notna(row["customer_amount_zscore"]) else "."))
+    sr = second_review(choice, row["exposure"] if fm else None)
+    summary = [
+        f"Transaction {choice} for ${row['transaction_amt']:,.2f} on {sim_time(row['transaction_dt'])} was flagged by "
+        f"{len(rules_fired)} rules: {', '.join(rules_fired)}.",
+        (f"The model gives it a {pct(row['fraud_prob'])} fraud probability (90% range {pct(row['prob_lo'])}"
+         f"–{pct(row['prob_hi'])}), an expected loss of ${row['exposure']:,.2f}. " if fm else "")
+        + f"It ranks #{row['rank']} of {len(queue)} under {POLICY_SHORT[policy].lower()}, "
+        + ("inside" if in_cap else "beyond") + f" today's capacity of {capacity}.",
+        hist_txt,
+        (f"The same customer has {len(others)} other alerts in the last 30 days." if len(others)
+         else "No other alerts for this customer in the last 30 days."),
+        f"Status: {row['status']}" + (f", assigned to {owner.iloc[0]}." if len(owner) else ", not assigned.")
+        + (f" {sr[1]}" if sr else ""),
+    ]
+    with st.container(border=True):
+        st.markdown("**Case summary**")
+        st.markdown(" ".join(summary))
+        st.caption("Written from this alert's recorded facts; no AI service is used and nothing leaves the app.")
+
+    tab_why, tab_model, tab_whatif, tab_links, tab_decide = st.tabs(
+        ["Rules and history", "Model explanation", "What-if analysis", "Connections", "Record decision"])
+
+    with tab_links:
+        st.subheader("How this alert connects to the customer's other activity")
+        g = conn_df.tail(12)
+        ink, teal, red, line = (PALETTES[THEME_MODE][k] for k in ("text", "accent", "rose", "line-strong"))
+        dot = [f'digraph G {{ rankdir=LR; bgcolor="transparent"; nodesep=.25; ranksep=.6;',
+               f'node [fontname="IBM Plex Sans" fontsize=11 color="{line}" fontcolor="{ink}" shape=box style=rounded];',
+               f'edge [color="{line}" arrowsize=.6];',
+               f'C [label="Customer\\n{row["customer_id"]}" color="{ink}" penwidth=1.6];']
+        for acct in g["account_id"].dropna().unique():
+            dot.append(f'"{acct}" [label="Account\\n{acct}"]; C -> "{acct}";')
+        for dev in g["device_id"].dropna().unique():
+            dot.append(f'"{dev}" [label="Device\\n{dev}" shape=ellipse];')
+        for _, r in g.iterrows():
+            me = int(r["transaction_id"]) == choice
+            dot.append(f'T{int(r["transaction_id"])} [label="Txn {int(r["transaction_id"])}\\n${r["transaction_amt"]:,.0f} '
+                       f'· {sim_time(r["transaction_dt"])}" color="{red if me else teal}" penwidth={2 if me else 1}'
+                       + (f' fontcolor="{red}"' if me else '') + '];')
+            src = f'"{r["account_id"]}"' if pd.notna(r["account_id"]) else "C"
+            dot.append(f'{src} -> T{int(r["transaction_id"])};')
+            if pd.notna(r["device_id"]):
+                dot.append(f'"{r["device_id"]}" -> T{int(r["transaction_id"])} [style=dashed];')
+        dot.append("}")
+        st.graphviz_chart("\n".join(dot), width="stretch")
+        st.caption(f"Red: this alert. Teal: the customer's other alerts in the last 30 days"
+                   + (f" (latest 12 of {len(conn_df)})" if len(conn_df) > 12 else "")
+                   + ". Solid lines: account used. Dashed lines: device used.")
+        if len(others):
+            status = query_live(
+                "SELECT DISTINCT ON (transaction_id) transaction_id, action FROM ops_decision_log "
+                "WHERE transaction_id = ANY(:ids) ORDER BY transaction_id, decided_at DESC",
+                {"ids": [int(t) for t in others["transaction_id"]]})
+            show = others.merge(status, on="transaction_id", how="left")
+            show["when"] = show["transaction_dt"].map(sim_time)
+            show["decision"] = show["action"].map(ACTIONS).fillna("No decision")
+            st.dataframe(show[["transaction_id", "when", "transaction_amt", "reasons", "decision"]].iloc[::-1],
+                         hide_index=True, width="stretch", column_config={
+                             "transaction_id": st.column_config.NumberColumn("Txn", format="%d"), "when": "When",
+                             "transaction_amt": st.column_config.NumberColumn("Amount", format="$%.2f"),
+                             "reasons": "Rules fired", "decision": "Latest decision"})
+            if (show["action"] == "CONFIRM_FRAUD").any():
+                st.warning("Another alert from this customer was confirmed as fraud. Review this one with that in mind.")
+        st.info("Limit: customer, account and device IDs were generated within each customer, so this data cannot "
+                "show links across customers (for example one device used by many customers). Real fraud-ring "
+                "detection would need shared identifiers.")
 
     with tab_why:
         left, right = st.columns(2)
@@ -1643,6 +1917,8 @@ elif page == "Alert investigation":
                                  width="stretch")
 
     with tab_decide:
+        if sr:
+            (st.success if sr[0] == "done" else st.warning)(sr[1])
         d_left, d_right = st.columns(2)
         with d_left:
             with st.form("decision_form", clear_on_submit=True):
