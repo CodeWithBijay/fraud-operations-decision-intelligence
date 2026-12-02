@@ -42,19 +42,21 @@ from common import (MODEL_DIR, SOURCE_COLUMNS_ALL, fraud_design, linear_contribu
 st.set_page_config(page_title="FraudOps · Decision Intelligence", page_icon=":material/shield:",
                    layout="wide", initial_sidebar_state="expanded")
 
-# LIGHT/DARK THEME: soft-dashboard look. One stylesheet, two palettes; the viewer's choice (or device setting) picks one.
+# LIGHT/DARK THEME: "case desk" look. Slate ink, paper grey, audit teal (inside capacity), signal red (beyond it).
 THEME_MODE = "light" if st.context.theme.type == "light" else "dark"
 PALETTES = {
-    "light": {"bg": "#EEF1F7", "bg2": "#E2E7F1", "panel": "#FFFFFF", "panel2": "#F5F7FC",
-              "line": "rgba(30,41,99,.08)", "accent": "#3B3BC4", "accent-soft": "rgba(59,59,196,.08)",
-              "accent-line": "rgba(59,59,196,.22)", "rail": "#2B2BA0", "rail-2": "#3434B8", "rail-text": "#C9CBF7",
-              "rose": "#E8508A", "rose-soft": "rgba(232,80,138,.10)", "green": "#22B07D",
-              "text": "#1E2350", "muted": "#7A80A6", "shadow": "rgba(36,44,110,.09)", "btn-text": "#FFFFFF"},
-    "dark": {"bg": "#0E1124", "bg2": "#141838", "panel": "#1A1E3D", "panel2": "#21264A",
-             "line": "rgba(199,201,245,.10)", "accent": "#8E8FFF", "accent-soft": "rgba(142,143,255,.14)",
-             "accent-line": "rgba(142,143,255,.35)", "rail": "#23268F", "rail-2": "#2D31A8", "rail-text": "#C9CBF7",
-             "rose": "#FF7AB0", "rose-soft": "rgba(255,122,176,.14)", "green": "#4BE0A6",
-             "text": "#E8EAFF", "muted": "#9AA0D0", "shadow": "rgba(0,0,0,.35)", "btn-text": "#FFFFFF"},
+    "light": {"bg": "#EDEFEC", "bg2": "#EDEFEC", "panel": "#FFFFFF", "panel2": "#F4F5F2",
+              "line": "#D6DBD5", "line-strong": "#B9C1BA", "accent": "#0E6B66", "accent-soft": "rgba(14,107,102,.09)",
+              "accent-line": "rgba(14,107,102,.35)", "rail": "#17212B", "rail-2": "#1F2B37", "rail-text": "#A9B6BF",
+              "rose": "#B8322A", "rose-soft": "rgba(184,50,42,.08)", "green": "#0E6B66", "amber": "#9A6412",
+              "amber-soft": "rgba(154,100,18,.10)", "text": "#17212B", "muted": "#5B6770", "shadow": "rgba(23,33,43,0)",
+              "btn-text": "#FFFFFF", "hatch": "rgba(184,50,42,.16)"},
+    "dark": {"bg": "#11171C", "bg2": "#11171C", "panel": "#182027", "panel2": "#1D262E",
+             "line": "#2A353F", "line-strong": "#3A4753", "accent": "#4DB6AC", "accent-soft": "rgba(77,182,172,.12)",
+             "accent-line": "rgba(77,182,172,.40)", "rail": "#0B1014", "rail-2": "#131A20", "rail-text": "#8E9BA5",
+             "rose": "#EF7A6E", "rose-soft": "rgba(239,122,110,.12)", "green": "#4DB6AC", "amber": "#DDA752",
+             "amber-soft": "rgba(221,167,82,.12)", "text": "#E3E8E6", "muted": "#94A1AA", "shadow": "rgba(0,0,0,0)",
+             "btn-text": "#0B1014", "hatch": "rgba(239,122,110,.22)"},
 }
 THEME_VARS = ":root { " + " ".join(f"--{k}: {v};" for k, v in PALETTES[THEME_MODE].items()) + " }\n" + "\n".join(
     f':root[data-fo-theme="{m}"] {{ ' + " ".join(f"--{k}: {v};" for k, v in pal.items()) + " }"
@@ -62,244 +64,182 @@ THEME_VARS = ":root { " + " ".join(f"--{k}: {v};" for k, v in PALETTES[THEME_MOD
 
 APP_CSS = """
 <style>
-/* SOFT DASHBOARD theme (light/dark) */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap');
 __VARS__
-html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea, select {
-    font-family: 'Plus Jakarta Sans', sans-serif; font-variant-numeric: tabular-nums; }
-.stApp { background: linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%); background-attachment: fixed; }
-[data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu, footer { display: none !important; }
-header[data-testid="stHeader"] { display: none !important; }
-.block-container { padding: 1.4rem 2.2rem 2.5rem calc(96px + 3.2rem) !important; max-width: 1560px; }
+html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea, select, [data-testid="stWidgetLabel"] p {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.stApp { background: var(--bg); }
+[data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu, footer, header[data-testid="stHeader"] { display: none !important; }
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] { display: none !important; }
-h1, h2, h3, h4 { letter-spacing: -0.02em; color: var(--text); font-family: 'Plus Jakarta Sans', sans-serif; }
-h3 { font-size: 1.05rem !important; font-weight: 700 !important; margin-top: 0.4rem; }
-h4 { font-size: .98rem !important; }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes pulse { 0%,100% { opacity: 1; } 60% { opacity: .35; } }
-@keyframes sweep { to { transform: rotate(360deg); } }
-@keyframes blink { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
-@keyframes gauge { from { stroke-dashoffset: var(--full); } to { stroke-dashoffset: var(--target); } }
-@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.block-container { padding: 2rem 2.5rem 3rem calc(232px + 2.5rem) !important; max-width: 1500px; }
+h1, h2, h3, h4 { color: var(--text); font-family: 'IBM Plex Sans', sans-serif; letter-spacing: -0.01em; }
+h3 { font-size: 1.08rem !important; font-weight: 600 !important; margin-top: .6rem; }
+h4 { font-size: .98rem !important; font-weight: 600 !important; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
 
-/* Left navigation rail */
-.st-key-topnav { position: fixed !important; left: 18px; top: 18px; bottom: 18px; width: 96px !important; z-index: 1000;
-                 background: linear-gradient(180deg, var(--rail-2), var(--rail)); border-radius: 28px; padding: 16px 8px;
-                 box-shadow: 0 24px 60px rgba(43,43,160,.35); box-sizing: border-box; }
-.st-key-topnav [data-testid="stHorizontalBlock"] { flex-direction: column; flex-wrap: nowrap; align-items: center;
-                                                   height: calc(100vh - 72px); gap: 10px; }
+/* Navigation rail: flush to the left edge, slate ink */
+.st-key-topnav { position: fixed !important; left: 0; top: 0; bottom: 0; width: 232px !important; z-index: 1000;
+                 background: var(--rail); padding: 20px 14px 0 14px; box-sizing: border-box; overflow: hidden;
+                 border-right: 1px solid rgba(255,255,255,.06); }
+.st-key-topnav [data-testid="stLayoutWrapper"] { flex: 1 1 auto; height: 100%; }
+.st-key-topnav [data-testid="stHorizontalBlock"] { flex-direction: column; flex-wrap: nowrap; height: 100% !important;
+                                                   gap: 0; align-items: stretch; }
 .st-key-topnav [data-testid="stColumn"] { width: 100% !important; min-width: 0 !important; flex: 0 0 auto !important; }
-.st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; }
-.st-key-topnav iframe { display: block; margin: 0 auto; }
-.brand { display: flex; justify-content: center; }
-.brand-logo { width: 46px; height: 46px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
-              background: #FFFFFF; color: #3B3BC4; box-shadow: 0 8px 20px rgba(0,0,0,.18); }
-.brand-name, .brand-sub { display: none; }
-.st-key-topnav div[role="radiogroup"] { flex-direction: column; gap: 6px; align-items: center; margin-top: 14px; }
-.st-key-topnav label[data-testid="stRadioOption"] { width: 78px; padding: 10px 4px; border-radius: 18px; margin: 0;
-                                                    transition: background .18s; justify-content: center; }
-.st-key-topnav label[data-testid="stRadioOption"]:hover { background: rgba(255,255,255,.08); }
+.st-key-topnav [data-testid="stColumn"]:nth-child(1) { padding: 0 6px 18px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; padding-top: 8px; overflow-y: auto; }
+.st-key-topnav [data-testid="stElementContainer"], .st-key-topnav .stRadio { width: 100% !important; }
+.brand { display: flex; align-items: center; gap: 11px; }
+.brand-logo { width: 34px; height: 34px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+              background: var(--accent); color: #FFFFFF; flex-shrink: 0; }
+.brand-logo svg { width: 20px; height: 20px; }
+.brand-name { font-size: 1rem; font-weight: 700; color: #FFFFFF; line-height: 1.15; }
+.brand-sub { font-size: .74rem; color: var(--rail-text); }
+.st-key-topnav div[role="radiogroup"] { flex-direction: column; align-items: stretch; gap: 2px; margin-top: 0; width: 100%; }
+.st-key-topnav div[role="radiogroup"] > :nth-child(1)::before,
+.st-key-topnav div[role="radiogroup"] > :nth-child(3)::before { display: block; padding: 16px 10px 6px; font-size: .74rem;
+    font-weight: 500; color: #6F7D88; }
+.st-key-topnav div[role="radiogroup"] > :nth-child(1)::before { content: "Operations"; }
+.st-key-topnav div[role="radiogroup"] > :nth-child(3)::before { content: "Models"; }
+.st-key-topnav label[data-testid="stRadioOption"] { position: relative; width: 100% !important; height: 40px; margin: 0;
+    padding: 0 10px !important; border-radius: 4px; display: flex; align-items: center; justify-content: flex-start;
+    box-sizing: border-box; }
 .st-key-topnav label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
-.st-key-topnav label[data-testid="stRadioOption"] p { display: flex; flex-direction: column; align-items: center; gap: 4px;
-                                                      text-align: center; white-space: normal; line-height: 1.15;
-                                                      font-size: 0.66rem; font-weight: 600; color: var(--rail-text); }
-.st-key-topnav label[data-testid="stRadioOption"] p span { font-size: 1.45rem !important; }
-.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] { background: rgba(255,255,255,.16); }
-.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] p { color: #FFFFFF; }
+.st-key-topnav label[data-testid="stRadioOption"]:hover { background: rgba(255,255,255,.05); }
+.st-key-topnav label[data-testid="stRadioOption"] p { display: flex; flex-direction: row; align-items: center; gap: 11px;
+    font-size: .9rem; font-weight: 500; color: var(--rail-text); text-align: left; white-space: nowrap; }
+.st-key-topnav label[data-testid="stRadioOption"] p span { font-size: 1.2rem !important; }
+.st-key-topnav label[data-testid="stRadioOption"]:hover p { color: #FFFFFF; }
+.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] { background: rgba(255,255,255,.08); }
+.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] p { color: #FFFFFF !important; font-weight: 600; }
+.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"]::before { content: ""; position: absolute;
+    left: -14px; top: 8px; bottom: 8px; width: 3px; background: #4DB6AC; }
+.st-key-topnav [data-testid="stColumn"]:nth-child(3) { margin: auto -14px 0 -14px !important; width: calc(100% + 28px) !important;
+    flex: 0 0 auto !important; border-top: 1px solid rgba(255,255,255,.08); padding: 14px; }
+.st-key-topnav [data-testid="stColumn"]:nth-child(3)::before { content: "Decision support only. Analysts make the final call.";
+    display: block; margin: 0 2px 12px; font-size: .76rem; line-height: 1.45; color: var(--rail-text); }
+.st-key-topnav iframe { display: block; width: 100% !important; height: 40px !important; }
 
-/* Header card */
-.hero { margin: 4px 0 18px 0; padding: 24px 28px; border-radius: 26px; color: var(--text); position: relative; overflow: hidden;
-        background: var(--panel); box-shadow: 0 14px 40px var(--shadow);
-        display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; animation: rise .45s ease both; }
-.hero-text { position: relative; flex: 1 1 420px; }
-.hero .eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
-.hero h1 { color: var(--text) !important; font-size: 2rem; font-weight: 800; margin: 4px 0 6px 0; padding: 0; }
-.hero p { color: var(--muted); margin: 0 0 14px 0; font-size: 0.96rem; max-width: 680px; }
-.hero-art { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 18px; color: var(--accent); }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip { font-size: 0.76rem; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--accent-soft);
-        color: var(--accent); white-space: nowrap; }
-.chip.warn { background: var(--rose-soft); color: var(--rose); }
-.chip.ok { background: rgba(34,176,125,.10); color: var(--green); }
-.chip.neutral { background: var(--panel2); color: var(--muted); }
-.radar .sweep { transform-origin: 70px 70px; animation: sweep 4s linear infinite; }
-.radar .blip { animation: blink 2.2s ease-in-out infinite; }
-.gauge-wrap { text-align: center; }
-.gauge-arc { animation: gauge 1.4s cubic-bezier(.2,.8,.2,1) both; }
-.gauge-label { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 2px; font-weight: 700; }
+/* Page header: title, one-line purpose, plain facts */
+.hero { margin: 0 0 22px 0; padding: 0 0 18px 0; border-bottom: 1px solid var(--line); }
+.hero h1 { color: var(--text) !important; font-size: 2rem; font-weight: 600; line-height: 1.15; margin: 0 0 6px 0; padding: 0; }
+.hero p { color: var(--muted); margin: 0 0 12px 0; font-size: .98rem; max-width: 70ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 0; font-size: .85rem; color: var(--muted); }
+.facts span { padding: 0 14px; border-left: 1px solid var(--line-strong); line-height: 1.2; }
+.facts span:first-child { padding-left: 0; border-left: 0; }
+.facts span.warn { color: var(--rose); font-weight: 600; }
+.facts span.ok { color: var(--accent); font-weight: 600; }
+.facts span.key { color: var(--text); font-weight: 500; }
 
-/* Live ticker */
-.ticker { background: var(--panel); border-radius: 18px; overflow: hidden; box-shadow: 0 8px 24px var(--shadow);
-          display: flex; align-items: center; margin: 4px 0 18px 0; }
-.ticker-tag { flex: 0 0 auto; margin: 6px; padding: 7px 12px; border-radius: 12px; background: var(--rose-soft); color: var(--rose);
-              font-weight: 800; font-size: .7rem; letter-spacing: .12em; display: flex; gap: 8px; align-items: center; }
-.ticker-tag .live-dot { background: var(--rose); }
-.live-dot { width: 7px; height: 7px; border-radius: 50%; animation: pulse 2s infinite; display: inline-block; }
-.ticker-window { overflow: hidden; flex: 1; }
-.ticker-track { display: inline-flex; gap: 34px; white-space: nowrap; padding: 10px 0; animation: ticker 38s linear infinite;
-                font-size: .82rem; color: var(--muted); }
-.ticker:hover .ticker-track { animation-play-state: paused; }
-.ticker-track b { color: var(--accent); font-weight: 700; }
-.ticker-track .hot { color: var(--text); font-weight: 700; }
+/* Settings bar */
+.st-key-toolbar { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px 4px 18px;
+                  margin-bottom: 22px; }
+.toolbar-title { font-size: .84rem; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
 
-/* Settings card */
-.st-key-toolbar { background: var(--panel); border-radius: 22px; padding: 16px 20px 6px 20px; margin-bottom: 18px;
-                  box-shadow: 0 10px 30px var(--shadow); animation: rise .5s ease both; }
-.toolbar-title { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
-                 margin-bottom: 2px; }
+/* Today's decision: the capacity cut line */
+.decision { margin: 0 0 14px 0; padding: 22px 24px 20px 24px; background: var(--panel); border: 1px solid var(--line);
+            border-left: 4px solid var(--accent); border-radius: 8px; color: var(--text); }
+.decision.over { border-left-color: var(--rose); }
+.decision h2 { margin: 0 0 4px 0; padding: 0; font-size: 1.55rem; font-weight: 600; line-height: 1.2; color: var(--text) !important; }
+.decision .advice { margin: 0 0 18px 0; font-size: .95rem; color: var(--muted); }
+.cut { position: relative; display: flex; height: 30px; border-radius: 3px; overflow: visible; margin: 30px 0 44px 0; }
+.cut .in { background: var(--accent); border-radius: 3px 0 0 3px; }
+.cut .out { flex: 1; border-radius: 0 3px 3px 0; border: 1px solid var(--rose);
+            background: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); }
+.cut .in.full { border-radius: 3px; }
+.cut .mark { position: absolute; top: -9px; bottom: -9px; width: 2px; background: var(--text); }
+.cut .mark b { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .78rem;
+               font-weight: 600; color: var(--text); }
+.cut .lab { position: absolute; top: 40px; font-size: .8rem; white-space: nowrap; }
+.cut .lab.l { left: 0; color: var(--accent); font-weight: 600; }
+.cut .lab.r { right: 0; color: var(--rose); font-weight: 600; }
+.stats { display: flex; flex-wrap: wrap; gap: 14px 0; border-top: 1px solid var(--line); padding-top: 14px; }
+.stat { padding: 0 26px; border-left: 1px solid var(--line); }
+.stat:first-child { padding-left: 0; border-left: 0; }
+.stat .lab { font-size: .8rem; color: var(--muted); }
+.stat .val { font-family: 'IBM Plex Sans Condensed', sans-serif; font-size: 1.6rem; font-weight: 600; color: var(--text); line-height: 1.2; }
+.stat .val.est { color: var(--amber); }
+.stat .note { font-size: .74rem; color: var(--amber); }
+
+/* Carry-over line */
+.carry { margin: 4px 0 16px 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 3px solid var(--amber);
+         border-radius: 6px; background: var(--panel); font-size: .92rem; color: var(--text); }
+.carry b { font-weight: 600; }
+
+/* "Review these first" rows */
+.first-row { font-size: .92rem; color: var(--text); line-height: 1.4; }
+.first-row .muted { color: var(--muted); font-size: .82rem; }
+.first-row .risk { color: var(--rose); font-weight: 600; }
+.first-row .exp { color: var(--text); font-weight: 600; }
+.rank { font-family: 'IBM Plex Sans Condensed', sans-serif; font-weight: 700; color: var(--accent); margin-right: 6px; }
 
 /* Footer */
-.site-footer { margin-top: 48px; padding: 22px 0 6px 0; border-top: 1px solid var(--line); display: flex;
-               justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
-.site-footer b { color: var(--text); }
+.site-footer { margin-top: 48px; padding: 18px 0 6px 0; border-top: 1px solid var(--line); display: flex;
+               justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+.site-footer b { color: var(--text); font-weight: 600; }
 
-/* Cards and metrics */
-[data-testid="stMetric"] { background: var(--panel); border-radius: 20px; padding: 16px 18px; box-shadow: 0 10px 28px var(--shadow);
-                           transition: transform .18s, box-shadow .18s; animation: rise .5s ease both; }
-[data-testid="stMetric"]:hover { transform: translateY(-3px); box-shadow: 0 16px 36px var(--shadow); }
-[data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: .06s; }
-[data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: .12s; }
-[data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { animation-delay: .18s; }
-[data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] { animation-delay: .24s; }
-[data-testid="stMetricLabel"] p { font-size: 0.78rem !important; color: var(--muted) !important; font-weight: 600; }
-[data-testid="stMetricValue"] { font-size: 1.65rem !important; font-weight: 800; color: var(--text); letter-spacing: -.02em; }
-[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 22px; }
-[data-testid="stDataFrame"], [data-testid="stTable"] { border-radius: 18px; overflow: hidden; box-shadow: 0 8px 24px var(--shadow); }
-[data-testid="stExpander"] details { border-radius: 18px; border: none; background: var(--panel); box-shadow: 0 6px 20px var(--shadow); }
-[data-testid="stAlert"] { border-radius: 16px; }
-[data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] { background: var(--panel); border-radius: 20px;
-                                                                       padding: 12px; box-shadow: 0 8px 24px var(--shadow); }
+/* Metrics, tables, charts: flat panels with hairline borders */
+[data-testid="stMetric"] { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+[data-testid="stMetricLabel"] p { font-size: .82rem !important; color: var(--muted) !important; font-weight: 500; }
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * { font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif !important; }
+[data-testid="stMetricValue"] { font-size: 1.7rem !important;
+                                font-weight: 600; color: var(--text); }
+[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 8px; }
+[data-testid="stDataFrame"], [data-testid="stTable"] { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+[data-testid="stExpander"] details { border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+[data-testid="stAlert"] { border-radius: 6px; }
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) { background: var(--panel) !important;
+    border: 1px solid var(--line); border-left: 3px solid var(--accent); }
+[data-testid="stAlertContentInfo"], [data-testid="stAlertContentInfo"] p { color: var(--text) !important; }
+[data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] { background: transparent; }
+[data-testid="stCaptionContainer"] { color: var(--muted); }
 
-/* Tabs as a segmented control */
-.stTabs [role="tablist"] { gap: 4px; background: var(--panel2); padding: 5px; border-radius: 16px; border: none;
-                           width: fit-content; max-width: 100%; overflow-x: auto; margin-bottom: 10px; }
-.stTabs [data-testid="stTab"] { height: 38px; padding: 0 18px; border-radius: 12px; background: transparent;
-                                display: flex; align-items: center; transition: background .15s; }
-.stTabs [data-testid="stTab"] p { font-size: 0.88rem; font-weight: 600; color: var(--muted); margin: 0; }
+/* Tabs: underline */
+.stTabs [role="tablist"] { gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+.stTabs [data-testid="stTab"] { height: 40px; padding: 0 2px; background: transparent; }
+.stTabs [data-testid="stTab"] p { font-size: .92rem; font-weight: 500; color: var(--muted); margin: 0; }
 .stTabs [data-testid="stTab"]:hover p { color: var(--text); }
-.stTabs [data-testid="stTab"][aria-selected="true"] { background: var(--panel); box-shadow: 0 4px 14px var(--shadow); }
-.stTabs [data-testid="stTab"][aria-selected="true"] p { color: var(--accent) !important; font-weight: 700; }
-.stTabs .react-aria-SelectionIndicator { display: none; }
-.stTabs [role="tablist"]::after, .stTabs [role="tablist"]::before { display: none; }
+.stTabs [data-testid="stTab"][aria-selected="true"] p { color: var(--text) !important; font-weight: 600; }
 
 /* Buttons */
-.stButton > button, .stFormSubmitButton > button { border-radius: 14px; font-weight: 700; transition: transform .15s, box-shadow .15s; }
-button[kind="primary"], [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] { color: var(--btn-text) !important; }
-button[kind="primary"]:hover, [data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    transform: translateY(-1px); box-shadow: 0 8px 22px var(--accent-line); }
+.stButton > button, .stFormSubmitButton > button { border-radius: 4px; font-weight: 600; }
+button[kind="primary"], [data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+    color: var(--btn-text) !important; background: var(--accent) !important; border-color: var(--accent) !important; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Phones and tablets: the rail becomes a bottom tab bar */
 @media (max-width: 900px) {
-  .block-container { padding: 1rem 1rem 118px 1rem !important; }
-  .st-key-topnav { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto !important; height: 84px; padding: 6px 8px;
-                   border-radius: 24px; }
-  .st-key-topnav [data-testid="stHorizontalBlock"] { flex-direction: row; height: 72px; gap: 4px; }
-  .st-key-topnav [data-testid="stColumn"]:nth-child(1) { display: none; }
-  .st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; width: auto !important; }
-  .st-key-topnav [data-testid="stColumn"]:nth-child(3) { flex: 0 0 64px !important; width: 64px !important; }
-  .st-key-topnav div[role="radiogroup"] { flex-direction: row; justify-content: space-around; margin-top: 0; gap: 2px;
-                                          flex-wrap: nowrap; }
-  .st-key-topnav label[data-testid="stRadioOption"] { width: auto; flex: 1 1 0; padding: 7px 2px; }
-  .st-key-topnav label[data-testid="stRadioOption"] p { font-size: .56rem; gap: 2px; }
-  .st-key-topnav label[data-testid="stRadioOption"] p span { font-size: 1.2rem !important; }
-  .st-key-topnav iframe { height: 62px !important; width: 60px !important; }
-  .hero { padding: 18px; gap: 12px; border-radius: 22px; }
-  .hero h1 { font-size: 1.5rem; }
-  .hero p { font-size: .9rem; }
-  .hero-art { width: 100%; justify-content: center; }
-  .hero-art .radar, .hero-art > svg { display: none; }
-  .st-key-toolbar { padding: 12px 12px 4px 12px; }
-  [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
-  .stTabs [role="tablist"] { width: 100%; }
-  .stTabs [data-testid="stTab"] { padding: 0 12px; flex-shrink: 0; }
-  .site-footer { flex-direction: column; }
-}
-@media (max-width: 640px) {
-  .hero-art .gauge-wrap svg { width: 96px; height: 96px; }
-}
-</style>
-""".replace("__VARS__", THEME_VARS)
-st.markdown(APP_CSS, unsafe_allow_html=True)
-
-# UI UPGRADE: indigo side panel, group headings, decision board.
-st.markdown("""
-<style>
-.st-key-topnav { width: 224px !important; left: 16px; top: 16px; bottom: 16px; padding: 16px 12px 0 12px;
-                 background: #312E81; border-radius: 20px; box-shadow: 0 20px 50px rgba(49,46,129,.30); overflow: hidden; }
-.block-container { padding-left: calc(224px + 3.4rem) !important; }
-.st-key-topnav [data-testid="stLayoutWrapper"] { flex: 1 1 auto; height: 100%; }
-.st-key-topnav [data-testid="stHorizontalBlock"] { height: 100% !important; gap: 0; align-items: stretch; }
-.st-key-topnav [data-testid="stColumn"]:nth-child(1) { width: 100% !important; padding: 0 4px 14px 4px;
-                                                       border-bottom: 1px solid rgba(255,255,255,.12); }
-.brand { justify-content: flex-start; align-items: center; gap: 10px; }
-.brand-logo { width: 38px; height: 38px; border-radius: 11px; background: rgba(255,255,255,.12); color: #E0E7FF;
-              box-shadow: none; flex-shrink: 0; }
-.brand-name { display: block !important; font-size: .98rem; font-weight: 800; color: #FFFFFF; line-height: 1.15; }
-.brand-sub { display: block !important; font-size: .72rem; color: #A5B4FC; }
-.st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; padding-top: 6px; overflow-y: auto; }
-.st-key-topnav [data-testid="stElementContainer"], .st-key-topnav .stRadio { width: 100% !important; }
-.st-key-topnav div[role="radiogroup"] { flex-direction: column; align-items: stretch; gap: 4px; margin-top: 0; width: 100%; }
-.st-key-topnav div[role="radiogroup"] > :nth-child(1)::before,
-.st-key-topnav div[role="radiogroup"] > :nth-child(3)::before { display: block; padding: 12px 12px 6px; font-size: .68rem;
-    font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(165,180,252,.70); }
-.st-key-topnav div[role="radiogroup"] > :nth-child(1)::before { content: "Operations"; }
-.st-key-topnav div[role="radiogroup"] > :nth-child(3)::before { content: "Models"; }
-.st-key-topnav label[data-testid="stRadioOption"] { position: relative; width: 100% !important; height: 44px; margin: 0;
-    padding: 0 12px !important; border-radius: 10px; display: flex; align-items: center; justify-content: flex-start;
-    box-sizing: border-box; transition: background .15s; }
-.st-key-topnav label[data-testid="stRadioOption"]:hover { background: rgba(67,56,202,.55); }
-.st-key-topnav label[data-testid="stRadioOption"] p { flex-direction: row !important; align-items: center; gap: 10px !important;
-    font-size: .875rem !important; font-weight: 600; color: #A5B4FC; text-align: left; white-space: nowrap; }
-.st-key-topnav label[data-testid="stRadioOption"] p span { font-size: 1.3rem !important; }
-.st-key-topnav label[data-testid="stRadioOption"]:hover p { color: #E0E7FF; }
-.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] { background: #4338CA; }
-.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"] p { color: #FFFFFF !important; }
-.st-key-topnav label[data-testid="stRadioOption"][data-selected="true"]::before { content: ""; position: absolute;
-    left: -12px; top: 50%; width: 4px; height: 26px; margin-top: -13px; border-radius: 0 4px 4px 0; background: #A5B4FC; }
-.st-key-topnav [data-testid="stColumn"]:nth-child(3) { margin: auto -12px 0 -12px !important; width: calc(100% + 24px) !important;
-    flex: 0 0 auto !important; background: #3730A3; padding: 12px; }
-.st-key-topnav [data-testid="stColumn"]:nth-child(3)::before { content: "Decision support only. Analysts make the final call.";
-    display: block; margin: 0 2px 10px; font-size: .72rem; line-height: 1.4; color: #C7D2FE; }
-.st-key-topnav iframe { width: 100% !important; height: 44px !important; }
-.decision { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; margin: 0 0 18px 0; padding: 20px 24px;
-            border-radius: 22px; color: #FFFFFF; background: linear-gradient(135deg, #1E1B4B 0%, #312E81 60%, #4338CA 100%);
-            box-shadow: 0 16px 40px rgba(49,46,129,.28); animation: rise .5s ease both; }
-.decision-main { flex: 1 1 300px; }
-.decision-main .tag { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #A5B4FC; }
-.decision-main h2 { margin: 4px 0 6px 0; font-size: 1.35rem; color: #FFFFFF !important; }
-.decision-main p { margin: 0; font-size: .9rem; color: #C7D2FE; }
-.decision-stat { flex: 0 0 auto; min-width: 120px; padding-left: 18px; border-left: 1px solid rgba(255,255,255,.18); }
-.decision-stat .lab { font-size: .72rem; font-weight: 600; color: #C7D2FE; }
-.decision-stat .val { font-size: 1.45rem; font-weight: 800; color: #FFFFFF; }
-.first-row { font-size: .9rem; color: var(--text); line-height: 1.35; }
-.first-row .muted { color: var(--muted); font-size: .8rem; }
-.first-row .risk { color: var(--rose); font-weight: 700; }
-@media (max-width: 900px) {
-  .st-key-topnav { left: 10px; right: 10px; bottom: 10px; top: auto; width: auto !important; height: 76px;
-                   padding: 6px 8px; border-radius: 22px; overflow: visible; }
-  .block-container { padding-left: 1rem !important; }
+  .block-container { padding: 1rem 1rem 110px 1rem !important; }
+  .st-key-topnav { top: auto; left: 0; right: 0; bottom: 0; width: auto !important; height: 72px; padding: 6px 8px;
+                   border-right: 0; border-top: 1px solid rgba(255,255,255,.08); overflow: visible; }
   .st-key-topnav [data-testid="stLayoutWrapper"] { height: auto; }
-  .st-key-topnav [data-testid="stHorizontalBlock"] { flex-direction: row; height: 64px !important; align-items: center; gap: 4px; }
+  .st-key-topnav [data-testid="stHorizontalBlock"] { flex-direction: row; height: 60px !important; align-items: center; gap: 4px; }
   .st-key-topnav [data-testid="stColumn"]:nth-child(1),
   .st-key-topnav [data-testid="stColumn"]:nth-child(3)::before { display: none; }
-  .st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; width: auto !important; min-width: 0;
-                                                         padding-top: 0; overflow: visible; }
+  .st-key-topnav [data-testid="stColumn"]:nth-child(2) { flex: 1 1 auto !important; width: auto !important; padding-top: 0;
+                                                         overflow: visible; }
   .st-key-topnav div[role="radiogroup"] { flex-direction: row; gap: 2px; }
   .st-key-topnav div[role="radiogroup"] > :nth-child(1)::before,
   .st-key-topnav div[role="radiogroup"] > :nth-child(3)::before,
   .st-key-topnav label[data-testid="stRadioOption"][data-selected="true"]::before { display: none; }
-  .st-key-topnav label[data-testid="stRadioOption"] { flex: 1 1 0; min-width: 0; height: 58px; padding: 0 2px !important;
-                                                      justify-content: center; border-radius: 14px; }
-  .st-key-topnav label[data-testid="stRadioOption"] p { flex-direction: column !important; gap: 2px !important;
-                                                        font-size: .6rem !important; }
-  .st-key-topnav label[data-testid="stRadioOption"] p span { font-size: 1.15rem !important; }
+  .st-key-topnav label[data-testid="stRadioOption"] { flex: 1 1 0; min-width: 0; height: 54px; padding: 0 2px !important;
+                                                      justify-content: center; }
+  .st-key-topnav label[data-testid="stRadioOption"] p { flex-direction: column !important; gap: 2px !important; font-size: .62rem !important; }
   .st-key-topnav [data-testid="stColumn"]:nth-child(3) { margin: 0 !important; width: 84px !important; flex: 0 0 84px !important;
-                                                         background: transparent; padding: 0; }
-  .st-key-topnav iframe { width: 84px !important; height: 50px !important; }
-  .decision-stat { border-left: 0; padding-left: 0; min-width: 40%; }
+                                                         border-top: 0; padding: 0; }
+  .st-key-topnav iframe { width: 84px !important; height: 44px !important; }
+  .hero h1 { font-size: 1.5rem; }
+  .decision { padding: 16px; }
+  .decision h2 { font-size: 1.25rem; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .stat, .stat:first-child { padding: 0; border-left: 0; }
+  [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
+  .site-footer { flex-direction: column; }
 }
 </style>
-""", unsafe_allow_html=True)
+""".replace("__VARS__", THEME_VARS)
+st.markdown(APP_CSS, unsafe_allow_html=True)
 
 PAGE_ICONS = {
     "Alert queue": ":material/inbox:",
@@ -361,12 +301,12 @@ def theme_switch_html(mode):
     moon = ('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">'
             '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>')
     return """<html><head><style>
-html,body{margin:0;height:100%;background:transparent;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
-.sw{display:flex;gap:4px;height:100%;padding:4px;box-sizing:border-box;border-radius:12px;background:rgba(0,0,0,.20)}
-button{flex:1;border:0;border-radius:9px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;
-font:600 13px/1 inherit;background:transparent;color:#A5B4FC;transition:background .2s,color .2s}
+html,body{margin:0;height:100%;background:transparent;font-family:'IBM Plex Sans',system-ui,sans-serif}
+.sw{display:flex;gap:2px;height:100%;padding:3px;box-sizing:border-box;border-radius:5px;border:1px solid rgba(255,255,255,.12)}
+button{flex:1;border:0;border-radius:3px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;
+font:500 13px/1 inherit;background:transparent;color:#A9B6BF}
 button:hover{color:#FFFFFF}
-button[aria-pressed=true]{background:#FFFFFF;color:#312E81;box-shadow:0 4px 12px rgba(0,0,0,.20)}
+button[aria-pressed=true]{background:rgba(255,255,255,.12);color:#FFFFFF}\nbutton:focus-visible{outline:2px solid #4DB6AC}
 @media (max-width:140px){button span{display:none}}
 </style></head><body><div class="sw" role="group" aria-label="Colour theme">
 <button data-t="Light" aria-pressed="__L__" title="Light mode">__SUN__<span>Light</span></button>
@@ -413,11 +353,11 @@ def ticker_html(rows):
 def page_header(eyebrow, title, subtitle, chips=(), art=None):
     """Page header card: eyebrow, title, purpose, status chips and an illustration or gauge."""
     target = globals().get("HERO", st)
-    chip_html = "".join(f'<span class="chip {kind}">{html.escape(text)}</span>' for text, kind in chips)
+    facts = [(eyebrow, "key")] + [(text, kind) for text, kind in chips]
+    fact_html = "".join(f'<span class="{kind}">{html.escape(text)}</span>' for text, kind in facts)
     target.markdown(
-        f'<div class="hero"><div class="hero-text"><div class="eyebrow">{html.escape(eyebrow)}</div>'
-        f'<h1>{html.escape(title)}</h1><p>{html.escape(subtitle)}</p><div class="chips">{chip_html}</div></div>'
-        f'<div class="hero-art">{art or RADAR_SVG}</div></div>', unsafe_allow_html=True)
+        f'<div class="hero"><h1>{html.escape(title)}</h1><p>{html.escape(subtitle)}</p>'
+        f'<div class="facts">{fact_html}</div></div>', unsafe_allow_html=True)
 
 # ============================================================
 # 1. SETTINGS
@@ -450,7 +390,10 @@ RULE_NAMES = {"r1": "High 24h velocity", "r2": "Amount spike", "r3": "Rapid repe
 SOURCE_COLS = SOURCE_COLUMNS_ALL
 TEXT_COLS = {"product_cd", "card6", "card4", "p_emaildomain"}
 EVAL_PATH = os.path.join(ROOT, "reports", "week11", "evaluation_results.json")
-RAISES, LOWERS = "#F07CB0", "#5CD6A0"
+RAISES, LOWERS = "#C2453B", "#2E8C84"
+CHART = {"accent": PALETTES[THEME_MODE]["accent"], "red": PALETTES[THEME_MODE]["rose"], "ink": PALETTES[THEME_MODE]["text"],
+         # P0 random, P1 largest amount, P2 rule score, P3 model probability, P4 expected exposure (the selected policy)
+         "policies": ["#C3CAC4", "#8A969E", "#B08D57", "#5C7A99", PALETTES[THEME_MODE]["accent"]]}
 NOT_CAUSAL = ("These are associations the model learned from historical data. They show what the model "
               "relies on, not what causes fraud.")
 
@@ -862,6 +805,35 @@ def pct(x):
     return f"{x * 100:.1f}%"
 
 
+def scored_day(d):
+    """One day's alerts with model scores (if the fraud model is available)."""
+    df = load_day(d)
+    if fm is not None and not df.empty:
+        sc = fraud_scores(df, fm)
+        df = df.assign(fraud_prob=sc["p"], exposure=sc["p"] * df["transaction_amt"])
+    return df
+
+
+def carry_over(prev_day, policy, capacity):
+    """View only: yesterday's alerts ranked beyond capacity that have no recorded decision."""
+    q = rank_queue(scored_day(prev_day), policy, prev_day)
+    left = q[q["rank"] > capacity]
+    handled = set(latest_status(prev_day)["transaction_id"].astype(int))
+    left = left[~left["transaction_id"].astype(int).isin(handled)]
+    return len(left), float(left["transaction_amt"].sum())
+
+
+def closed_alerts():
+    """Latest final decision (confirmed or cleared) per alert, with the rank it had when decided."""
+    return query_live(
+        """
+        SELECT DISTINCT ON (transaction_id) transaction_id, sim_day, queue_rank, action
+        FROM ops_decision_log WHERE action IN ('CONFIRM_FRAUD', 'CLEAR_LEGITIMATE')
+        ORDER BY transaction_id, decided_at DESC
+        """
+    )
+
+
 # ============================================================
 # 6. AUTOMATIC WHAT-IF SUMMARIES
 # ============================================================
@@ -979,10 +951,10 @@ if "auth_role" not in st.session_state:
     _, mid, _ = st.columns([1, 1.3, 1])
     with mid:
         st.markdown(f'<div style="display:flex;gap:14px;align-items:center;margin:8vh 0 18px"><div style="width:48px;'
-                    f'height:48px;border-radius:14px;background:#312E81;color:#FFFFFF;display:flex;align-items:center;'
+                    f'height:48px;border-radius:6px;background:#0E6B66;color:#FFFFFF;display:flex;align-items:center;'
                     f'justify-content:center">{SHIELD_SVG}</div>'
-                    f'<div><div style="font-size:1.6rem;font-weight:800">FraudOps</div>'
-                    f'<div style="color:var(--muted)">Decision Intelligence · sign in</div></div></div>',
+                    f'<div><div style="font-size:1.6rem;font-weight:600">FraudOps</div>'
+                    f'<div style="color:var(--muted)">Sign in to the fraud operations desk</div></div></div>',
                     unsafe_allow_html=True)
         locked = time.time() < st.session_state.get("login_locked_until", 0)
         with st.form("login"):
@@ -1014,8 +986,7 @@ if st.session_state.get("page") not in ALLOWED_PAGES:
 _help_slot = len(ALLOWED_PAGES)  # the last menu item gets a "Help" heading
 st.markdown(f"""<style>
 .st-key-topnav div[role="radiogroup"] > :nth-child({_help_slot})::before {{ content: "Help"; display: block;
-    padding: 12px 12px 6px; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-    color: rgba(165,180,252,.70); }}
+    padding: 16px 10px 6px; font-size: .74rem; font-weight: 500; color: #6F7D88; }}
 @media (max-width: 900px) {{ .st-key-topnav div[role="radiogroup"] > :nth-child({_help_slot})::before {{ display: none; }} }}
 </style>""", unsafe_allow_html=True)
 
@@ -1043,8 +1014,8 @@ days = load_days()
 HERO = st.container()  # the page banner is drawn here, above the settings toolbar
 with st.container(key="toolbar"):
     tb1, tb2 = st.columns([5, 1.2], vertical_alignment="center")
-    tb1.markdown(f'<div class="toolbar-title">Decision settings · signed in as {html.escape(st.session_state["auth_user"])}'
-                 f' ({ROLE_NAMES[ROLE]})</div>', unsafe_allow_html=True)
+    tb1.markdown(f'<div class="toolbar-title">Signed in as <b>{html.escape(st.session_state["auth_user"])}</b>, '
+                 f'{ROLE_NAMES[ROLE]}</div>', unsafe_allow_html=True)
     tb2.button("Sign out", on_click=sign_out, width="stretch")
     t1, t2, t3 = st.columns([1.2, 1.4, 1.6])
     day = t1.selectbox(
@@ -1075,7 +1046,7 @@ queue["status"] = queue["last_action"].map(ACTIONS).fillna("Open")
 # ============================================================
 if page == "Alert queue":
     over = len(queue) - capacity
-    page_header(f"Operations · Day {day}", "Alert queue",
+    page_header(f"Day {day}", "Alert queue",
                 "Today's alerts ranked by the selected policy, with what fits inside review capacity.",
                 [(f"Policy: {POLICY_SHORT[policy]}", ""), (f"Capacity {capacity}", "neutral"),
                  (f"{over} over capacity", "warn") if over > 0 else ("Within capacity", "ok")],
@@ -1096,14 +1067,27 @@ if page == "Alert queue":
     else:
         advice = (f"{n_wait} alerts (&#36;{waiting['transaction_amt'].sum():,.0f}) will not be reviewed. "
                   f"A capacity of {len(queue)} would cover them all.")
+    share = n_rev / max(len(queue), 1)
+    if n_wait:
+        cut = (f'<div class="cut" role="img" aria-label="{n_rev} of {len(queue)} alerts fit inside capacity">'
+               f'<div class="in" style="width:{share * 100:.2f}%"></div><div class="out"></div>'
+               f'<div class="mark" style="left:calc({share * 100:.2f}% - 1px)"><b>Capacity {capacity}</b></div>'
+               f'<div class="lab l">Reviewed today: {n_rev}</div>'
+               f'<div class="lab r">Not reviewed: {n_wait} (&#36;{waiting["transaction_amt"].sum():,.0f})</div></div>')
+    else:
+        cut = (f'<div class="cut" role="img" aria-label="All {len(queue)} alerts fit inside capacity">'
+               f'<div class="in full" style="width:100%"></div>'
+               f'<div class="lab l">All {len(queue)} alerts reviewed today</div></div>')
+    est = ' est' if fm else ''
+    note = '<div class="note">Model estimate</div>' if fm else ''
     st.markdown(
-        f'<div class="decision"><div class="decision-main"><div class="tag">Today\'s decision · Day {day}</div>'
-        f'<h2>Review the top {n_rev} alerts today</h2><p>{advice}</p></div>'
-        f'<div class="decision-stat"><div class="lab">Alerts today</div><div class="val">{len(queue)}</div></div>'
-        f'<div class="decision-stat"><div class="lab">Amount in review</div>'
+        f'<div class="decision{" over" if n_wait else ""}"><h2>Review the top {n_rev} alerts today</h2>'
+        f'<p class="advice">{advice}</p>{cut}<div class="stats">'
+        f'<div class="stat"><div class="lab">Alerts today</div><div class="val">{len(queue)}</div></div>'
+        f'<div class="stat"><div class="lab">Amount in review</div>'
         f'<div class="val">&#36;{selected["transaction_amt"].sum():,.0f}</div></div>'
-        f'<div class="decision-stat"><div class="lab">{cov_lab}</div><div class="val">{cov_val}</div></div>'
-        f'<div class="decision-stat"><div class="lab">Not reviewed</div><div class="val">{n_wait}</div></div></div>',
+        f'<div class="stat"><div class="lab">{cov_lab}</div><div class="val{est}">{cov_val}</div>{note}</div>'
+        f'<div class="stat"><div class="lab">Not reviewed</div><div class="val">{n_wait}</div></div></div></div>',
         unsafe_allow_html=True)
     if fm:
         t50 = tested_capture(50)
@@ -1126,15 +1110,68 @@ if page == "Alert queue":
             st.info(f"**Capacity trade-off.** {line}"
                     + (f" In the final test, real fraud dollars caught by capacity: {tested}." if tested else ""))
 
+    day_list = days["sim_day"].tolist()
+    prev_day = day_list[day_list.index(day) - 1] if day_list.index(day) > 0 else None
+    carry_n, carry_amt = carry_over(prev_day, policy, capacity) if prev_day is not None else (0, 0.0)
+    if prev_day is not None:
+        st.markdown(
+            f'<div class="carry"><b>Carried over from Day {prev_day}:</b> '
+            + (f'{carry_n} alerts (&#36;{carry_amt:,.0f}) ranked beyond yesterday\'s capacity of {capacity} '
+               f'have no recorded decision. They are shown here for awareness and are not part of today\'s ranking.'
+               if carry_n else f'no backlog. Every alert inside or beyond capacity on Day {prev_day} was '
+                               f'handled or fits the capacity of {capacity}.')
+            + '</div>', unsafe_allow_html=True)
+
+    status_today = latest_status(day)
+    decided = status_today["last_action"].map(ACTIONS).value_counts()
+    top = selected.head(10)
+    def row(label, value):
+        return f"  {(label + ':').ljust(22)}{value}"
+
+    def money(x):
+        return f"${x:,.2f}"
+
+    lines = [
+        f"FraudOps daily summary - Day {day}",
+        "=" * 44,
+        f"Signed in as: {st.session_state['auth_user']} ({ROLE_NAMES[ROLE]})",
+        f"Queue policy: {POLICY_SHORT[policy]}    Review capacity: {capacity} alerts",
+        "",
+        "TODAY'S DECISION",
+        f"  Review the top {n_rev} alerts today.",
+        row("Alerts today", len(queue)),
+        row("Reviewed today", f"{n_rev}  (amount ${selected['transaction_amt'].sum():,.0f})"),
+        row("Not reviewed", f"{n_wait}  (amount ${waiting['transaction_amt'].sum():,.0f})"),
+        row(cov_lab, cov_val + ("  (model estimate for today's alerts)" if fm else "")),
+    ]
+    if fm and tested_capture(50) is not None:
+        lines.append(row("Tested result", f"about {tested_capture(50):.0%} of fraud dollars at 50 reviews a day "
+                                          "(final test, 53 days)"))
+    if prev_day is not None:
+        lines.append(row("Carried over", f"{carry_n} alerts (${carry_amt:,.0f}) from Day {prev_day} with no decision"))
+    lines += ["", "DECISIONS RECORDED FOR THIS DAY"]
+    lines += [f"  {k}: {v}" for k, v in decided.items()] or ["  None yet."]
+    lines += ["", "TOP 10 ALERTS TO REVIEW",
+              "  Rank  Txn             Amount  " + ("  Risk   Exp. loss  " if fm else "") + "Rules fired"]
+    for _, r in top.iterrows():
+        lines.append(f"  #{int(r['rank']):<4d}{int(r['transaction_id']):<11d}{money(r['transaction_amt']):>11}  "
+                     + (f"{r['fraud_prob'] * 100:5.1f}%  {money(r['exposure']):>10}  " if fm else "")
+                     + str(r["reasons"]))
+    lines += ["", "Decision support only: analysts make the final call. Results are model-based, not guarantees."]
+    st.download_button("Download today's summary", "\n".join(lines) + "\n",
+                        file_name=f"fraudops_day{day}_summary.txt", mime="text/plain", icon=":material/download:")
+
     st.subheader("Review these first")
     st.caption("The highest-priority open alerts under the selected policy. Open one to see why it was raised and decide.")
     for _, r in selected[selected["status"] == "Open"].head(5).iterrows():
         tid = int(r["transaction_id"])
         with st.container(border=True):
             q1, q2, q3, q4 = st.columns([1.3, 1.2, 2.6, 0.9], vertical_alignment="center")
-            q1.markdown(f'<div class="first-row"><b>#{int(r["rank"])} · Txn {tid}</b><br>'
+            q1.markdown(f'<div class="first-row"><span class="rank">#{int(r["rank"])}</span><b>Txn {tid}</b><br>'
                         f'<span class="muted">{html.escape(str(r["customer_id"]))}</span></div>', unsafe_allow_html=True)
-            risk = f' · <span class="risk">{r["fraud_prob"] * 100:.1f}% risk</span>' if fm else ""
+            risk = (f'<br><span class="risk">{r["fraud_prob"] * 100:.1f}% risk</span>'
+                    f'<span class="muted">, expected loss </span><span class="exp">&#36;{r["exposure"]:,.2f}</span>'
+                    if fm else "")
             q2.markdown(f'<div class="first-row"><b>&#36;{r["transaction_amt"]:,.2f}</b>{risk}</div>',
                         unsafe_allow_html=True)
             q3.markdown(f'<div class="first-row"><span class="muted">{html.escape(str(r["reasons"]))}</span></div>',
@@ -1282,8 +1319,40 @@ if page == "Alert queue":
                                  "Avg handle (min)", format="%.1f")})
             with t_right:
                 st.subheader("Decisions by action")
-                st.bar_chart(log["action"].map(ACTIONS).value_counts())
+                st.bar_chart(log["action"].map(ACTIONS).value_counts(), color=CHART["accent"])
             st.caption("Computed from decisions recorded in this app (ops_decision_log).")
+
+            st.subheader("Feedback: what reviews confirmed")
+            closed = closed_alerts()
+            if closed.empty:
+                st.caption("No alerts closed yet. Mark alerts as Confirmed fraud or Cleared on the Alert "
+                           "investigation page to compare outcomes with the model.")
+            else:
+                if fm is not None:
+                    probs = pd.concat([scored_day(int(d))[["transaction_id", "fraud_prob"]]
+                                       for d in closed["sim_day"].unique()])
+                    closed = closed.merge(probs, on="transaction_id", how="left")
+                closed["fraud"] = (closed["action"] == "CONFIRM_FRAUD").astype(int)
+                n_closed, n_fraud = len(closed), int(closed["fraud"].sum())
+                k1, k2, k3 = st.columns(3)
+                k1.metric("Alerts closed", n_closed)
+                k2.metric("Confirmed fraud", f"{n_fraud} ({n_fraud / n_closed:.0%})")
+                if fm is not None and closed["fraud_prob"].notna().any():
+                    exp_fraud = float(closed["fraud_prob"].sum())
+                    k3.metric("Model expected", f"{exp_fraud:.1f} ({exp_fraud / n_closed:.1%})",
+                              help="Sum of the model's fraud probabilities for the same closed alerts.")
+                closed["Rank when decided"] = pd.cut(closed["queue_rank"], [0, 10, 50, np.inf],
+                                                     labels=["#1-10", "#11-50", "#51 and below"])
+                agg = {"Closed": ("fraud", "size"), "Confirmed fraud": ("fraud", "sum")}
+                if fm is not None:
+                    agg["Model expected"] = ("fraud_prob", "mean")
+                band = closed.groupby("Rank when decided", observed=False).agg(**agg).reset_index()
+                band["Confirmation rate"] = band["Confirmed fraud"] / band["Closed"].where(band["Closed"] > 0)
+                st.dataframe(band, hide_index=True, width="stretch", column_config={
+                    "Confirmation rate": st.column_config.NumberColumn(format="percent"),
+                    "Model expected": st.column_config.NumberColumn("Model expected rate", format="percent")})
+                st.caption("Analysts' final decisions compared with the model. With few closed alerts this is a "
+                           "check, not a measurement. Using these outcomes to retrain the model is future work.")
 
 # ============================================================
 # 9. PAGE — ALERT INVESTIGATION
@@ -1309,7 +1378,7 @@ elif page == "Alert investigation":
 
     choice = st.session_state["detail_txn"]
     row = queue[queue.transaction_id == choice].iloc[0]
-    page_header(f"Investigation · Day {day}", "Alert investigation",
+    page_header(f"Day {day}", "Alert investigation",
                 "Why an alert was raised, what the model sees, how it responds to change, and the decision.",
                 [(f"Policy: {POLICY_SHORT[policy]}", ""), (f"{len(queue)} alerts in queue", "neutral"),
                  (f"Txn {choice}", "neutral")],
@@ -1329,11 +1398,11 @@ elif page == "Alert investigation":
     c3.metric("Queue rank", f"#{row['rank']} of {len(queue)}")
     in_cap = row["action"] == "Review today"
     st.markdown(
-        '<div class="chips" style="margin:2px 0 14px 0">'
-        f'<span class="chip {"ok" if in_cap else "warn"}">Recommended: {html.escape(row["action"])}</span>'
-        f'<span class="chip neutral">Status: {html.escape(row["status"])}</span>'
-        f'<span class="chip neutral">Customer {html.escape(str(row["customer_id"]))}</span>'
-        f'<span class="chip neutral">{html.escape(sim_time(row["transaction_dt"]))}</span></div>',
+        '<div class="facts" style="margin:4px 0 16px 0">'
+        f'<span class="{"ok" if in_cap else "warn"}">Recommended: {html.escape(row["action"])}</span>'
+        f'<span>Status: {html.escape(row["status"])}</span>'
+        f'<span>Customer {html.escape(str(row["customer_id"]))}</span>'
+        f'<span>{html.escape(sim_time(row["transaction_dt"]))}</span></div>',
         unsafe_allow_html=True)
 
     tab_why, tab_model, tab_whatif, tab_decide = st.tabs(
@@ -1603,7 +1672,7 @@ elif page == "Alert investigation":
 # ============================================================
 elif page == "Fraud risk model":
     ev = load_evaluation()
-    page_header("Predictive model · KPI 1", "Fraud risk model",
+    page_header("KPI 1: fraud value captured", "Fraud risk model",
                 "How well the fraud model ranks risk on later days, where it is weaker, and what drives it.",
                 [("Logistic regression", ""), ("Evaluated on later, unseen days", "neutral")],
                 art=PAGE_ART["network"] + RADAR_SVG)
@@ -1681,6 +1750,8 @@ elif page == "Fraud risk model":
                                  axis=alt.Axis(labelAngle=0)),
                          y=alt.Y("fraud_value_captured:Q", title="Fraud value captured", axis=alt.Axis(format="%")),
                          color=alt.Color("policy:N", title="Policy",
+                                         scale=alt.Scale(domain=sorted(cap["policy"].unique()),
+                                                         range=CHART["policies"][:cap["policy"].nunique()]),
                                          legend=alt.Legend(orient="right", labelLimit=320)),
                          tooltip=["policy", "capacity", alt.Tooltip("fraud_value_captured:Q", format=".1%")])
                  .properties(height=340))
@@ -1701,7 +1772,7 @@ elif page == "Fraud risk model":
         lim = float(max(cal["mean_predicted"].max(), cal["observed_rate"].max())) * 1.05
         diag = alt.Chart(pd.DataFrame({"x": [0, lim], "y": [0, lim]})).mark_line(strokeDash=[4, 4], color="gray") \
             .encode(x="x:Q", y="y:Q")
-        pts = alt.Chart(cal).mark_line(point=True).encode(
+        pts = alt.Chart(cal).mark_line(point=True, color=CHART["accent"]).encode(
             x=alt.X("mean_predicted:Q", title="Average predicted probability", axis=alt.Axis(format="%")),
             y=alt.Y("observed_rate:Q", title="Observed fraud rate", axis=alt.Axis(format="%")),
             tooltip=[alt.Tooltip("mean_predicted:Q", format=".1%"), alt.Tooltip("observed_rate:Q", format=".1%"),
@@ -1829,7 +1900,7 @@ elif page == "Ask FraudOps":
         parts = (out.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
         return "".join(p.get("text", "") for p in parts).strip()
 
-    page_header("Help · AI chatbot", "FraudOps Assistant",
+    page_header("AI chatbot", "FraudOps Assistant",
                 "Chat about the app, its numbers and its limits. Answers come only from this project's own "
                 "documents, with their sources.", [("Gemini + project documents", ""),
                                                    ("No transaction data is sent", "neutral")])
@@ -1893,7 +1964,7 @@ elif page == "Ask FraudOps":
 # ============================================================
 else:
     ev = load_evaluation()
-    page_header("Predictive model · KPI 2", "Alert volume forecast",
+    page_header("KPI 2: daily alert overflow", "Alert volume forecast",
                 "Tomorrow's alert load with a 90% range, the chance of overflow, and staffing scenarios.",
                 [("Poisson regression", ""), (f"Capacity {capacity}", "neutral")],
                 art=PAGE_ART["bars"])
@@ -1942,14 +2013,16 @@ else:
         ], columns=["Variables", "Role", "How the app treats them"]), hide_index=True, width="stretch")
 
     tp = pd.DataFrame(m["test_predictions"])
-    band = alt.Chart(tp).mark_area(opacity=0.25).encode(
+    band = alt.Chart(tp).mark_area(opacity=0.18, color=CHART["accent"]).encode(
         x=alt.X("day:Q", title="Simulated day"), y=alt.Y("lower:Q", title="Alerts"), y2="upper:Q")
     long = tp.melt(id_vars="day", value_vars=["actual", "predicted"], var_name="Series", value_name="alerts")
     long["Series"] = long["Series"].map({"actual": "Actual alerts", "predicted": "Forecast"})
     lines = alt.Chart(long).mark_line(point=True).encode(
-        x="day:Q", y="alerts:Q", color=alt.Color("Series:N", legend=alt.Legend(orient="bottom", title=None)),
+        x="day:Q", y="alerts:Q", color=alt.Color("Series:N", legend=alt.Legend(orient="bottom", title=None),
+                                                 scale=alt.Scale(domain=["Actual alerts", "Forecast"],
+                                                                 range=[CHART["ink"], CHART["accent"]])),
         tooltip=["day", "Series", alt.Tooltip("alerts:Q", format=".0f")])
-    cap_rule = alt.Chart(pd.DataFrame({"y": [capacity]})).mark_rule(strokeDash=[6, 4], color="#C0392B") \
+    cap_rule = alt.Chart(pd.DataFrame({"y": [capacity]})).mark_rule(strokeDash=[6, 4], color=CHART["red"]) \
         .encode(y="y:Q")
     st.subheader("Forecast vs. actual on the final test days")
     st.altair_chart((band + lines + cap_rule).properties(height=300), width="stretch")
@@ -2111,6 +2184,6 @@ else:
 # 12. FOOTER
 # ============================================================
 st.markdown(
-    '<div class="site-footer"><div><b>FraudOps · Decision Intelligence</b> — prototype decision-support tool for a '
-    'Fraud Operations Lead.</div><div>Data: IEEE-CIS transactions with generated customer, account and device '
-    'identities · Results are model-based, not guarantees.</div></div>', unsafe_allow_html=True)
+    '<div class="site-footer"><div><b>FraudOps</b>, a prototype decision-support tool for a '
+    'Fraud Operations Lead.</div><div>Data: public IEEE-CIS transactions with generated customer, account and device '
+    'identities. Results are model-based, not guarantees.</div></div>', unsafe_allow_html=True)
