@@ -1,5 +1,19 @@
 # FraudOps Decision Intelligence
 
+> ## 🎓 Week 15: Final submission
+> **Drift-Aware Fraud-Risk Decision-Support System**, by Bijay Bahadur Paudel and Gerald Hlabiso (AA 5960, Saint Louis University).
+
+| Deliverable | Where |
+|---|---|
+| **Final report** (APA; research questions, method, results, discussion, reflection) | [`docs/24_final_report.docx`](docs/24_final_report.docx) |
+| **Live application** | https://fraud-operations-decision-intelligence-group4.streamlit.app |
+| **Source code** | [`app/app.py`](app/app.py) · [`src/`](src/) · [`sql/`](sql/) |
+| **Saved models and metrics** | [`models/`](models/) · [`reports/week11/`](reports/week11/) |
+| **Data documentation** | [`docs/03_data_schema.md`](docs/03_data_schema.md) · [`docs/04_data_generation.md`](docs/04_data_generation.md) · [`docs/06_feature_engineering.md`](docs/06_feature_engineering.md) · section 9 below (data access) |
+| **Validation** | [`validation/Week12_Validation_Matrix.xlsx`](validation/Week12_Validation_Matrix.xlsx) · [`evidence/`](evidence/) |
+| **Reproduce the results** | section 8 below (setup, features and alerts, models, run) |
+| **Group contributions** | [`docs/18_contributions.md`](docs/18_contributions.md) |
+
 > ## 📌 Weeks 12–13: Validation of the Decision-Support Application
 > **Start here.** This section summarizes the validation submission; earlier weeks follow below.
 
