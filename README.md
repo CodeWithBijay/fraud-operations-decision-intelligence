@@ -1,5 +1,18 @@
 # FraudOps Decision Intelligence
 
+**Which fraud alerts should a team review first, and will tomorrow's volume exceed its capacity?**
+
+A decision-support app built on 590,540 card transactions (public IEEE-CIS dataset, with generated customer, account and device IDs).
+
+| Result on the final test | |
+|---|---|
+| Fraud dollars caught at 50 reviews a day | **32.7%**, vs. 19.7% reviewing the largest amounts first |
+| Alert volume forecast, average error | **41.5 alerts a day**, vs. 56.8 for same-as-yesterday |
+
+**Built with** PostgreSQL, Python, scikit-learn and Streamlit · [Live app](https://fraud-operations-decision-intelligence-group4.streamlit.app) (sign-in required) · [Case study](https://www.bijay-paudel.com.np/#work/fraud)
+
+A classroom demonstration, not for operational use. Full course submission details follow.
+
 > ## 🎓 Week 15: Final submission
 > **Drift-Aware Fraud-Risk Decision-Support System**, by Bijay Bahadur Paudel and Gerald Hlabiso (AA 5960, Saint Louis University).
 
